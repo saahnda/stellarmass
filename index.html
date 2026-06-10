@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>항성 질량 시뮬레이터 (Stellar Mass Simulator)</title>
+    <style>
+        :root {
+            --bg-color: #03030c;
+            --glass-bg: rgba(255, 255, 255, 0.07);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --text-color: #ffffff;
+            --text-dim: #b3b3cc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 40px),
+                radial-gradient(white, rgba(255,255,255,.15) 1px, transparent 30px),
+                radial-gradient(white, rgba(255,255,255,.1) 2px, transparent 40px);
+            background-size: 550px 550px, 350px 350px, 250px 250px;
+            background-position: 0 0, 40px 60px, 130px 270px;
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        /* 웅장한 배경 애니메이션을 위한 오버레이 */
+        .space-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none;
+            z-index: 1;
+            transition: background 0.5s ease;
+        }
+
+        /* 상단 영역 - 정보창 */
+        header {
+            z-index: 10;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .info-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 15px 20px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .info-card h2 {
+            font-size: 0.9rem;
+            color: var(--text-dim);
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .info-card p {
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255,255,255,0.3);
+        }
+
+        .data-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            text-align: center;
+        }
+
+        .data-item div:first-child {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin-bottom: 3px;
+        }
+
+        .data-item div:last-child {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        /* 중앙 영역 - 시각화 뷰포트 */
+        .viewport {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            z-index: 5;
+            perspective: 1000px;
+        }
+
+        .star-container {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 300px;
+            height: 300px;
+        }
+
+        .star {
+            border-radius: 50%;
+            transition: all 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+            position: absolute;
+            box-shadow: 0 0 40px rgba(255,255,255,0.2);
+        }
+
+        /* 블랙홀 왜곡 효과 회전 애니메이션 */
+        @keyframes blackhole-spin {
+            0% { transform: rotate(0deg) scale(1); }
+            50% { transform: rotate(180deg) scale(1.05); }
+            100% { transform: rotate(360deg) scale(1); }
+        }
+
+        .bh-distortion {
+            animation: blackhole-spin 8s linear infinite;
+        }
+
+        /* 하단 영역 - 컨트롤러 */
+        footer {
+            z-index: 10;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .controls {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--glass-border);
+            color: white;
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            font-size: 2rem;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.2s ease;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn:active {
+            transform: scale(0.9);
+            background: rgba(255, 255, 255, 0.25);
+            box-shadow: 0 0 15px rgba(255,255,255,0.5);
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .progress-container {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 12px 20px;
+        }
+
+        .progress-bar-wrapper {
+            background: rgba(255,255,255,0.1);
+            height: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            background: linear-gradient(90deg, #ff4d4d, #ffda79, #34ace0, #706fd3);
+            height: 100%;
+            width: 0%;
+            transition: width 0.4s ease;
+        }
+
+        .progress-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 6px;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+        }
+
+        .progress-labels span.active {
+            color: #fff;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(255,255,255,0.5);
+        }
+
+        /* 반응형 모바일 레이아웃 조정 */
+        @media (max-width: 600px) {
+            header {
+                grid-template-columns: 1fr;
+            }
+            .btn {
+                width: 60px;
+                height: 60px;
+                font-size: 1.6rem;
+            }
+            .star-container {
+                width: 220px;
+                height: 220px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="space-overlay" id="spaceOverlay"></div>
+
+    <header>
+        <div class="info-card">
+            <h2>현재 천체 상태</h2>
+            <p id="stellarType">성운 (Nebula)</p>
+        </div>
+        <div class="info-card data-grid">
+            <div class="data-item">
+                <div>질량 (M☉)</div>
+                <div id="dataMass">0.0</div>
+            </div>
+            <div class="data-item">
+                <div>표면 온도</div>
+                <div id="dataTemp">-</div>
+            </div>
+            <div class="data-item">
+                <div>예상 수명</div>
+                <div id="dataLife">-</div>
+            </div>
+        </div>
+    </header>
+
+    <main class="viewport">
+        <div class="star-container">
+            <div class="star" id="starObject"></div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="controls">
+            <button class="btn" id="btnMinus" aria-label="질량 감소">−</button>
+            <div style="text-align: center; color: var(--text-dim); font-size: 0.85rem;">
+                질량 조절 컨트롤러<br>
+                <span id="controlHint" style="font-size:0.75rem; color:#ffda79;"></span>
+            </div>
+            <button class="btn" id="btnPlus" aria-label="질량 증가">+</button>
+        </div>
+
+        <div class="progress-container">
+            <div class="progress-bar-wrapper">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-labels">
+                <span id="lbl0">성운</span>
+                <span id="lbl1">M형 왜성</span>
+                <span id="lbl2">F형 주계열</span>
+                <span id="lbl3">O형 거성</span>
+                <span id="lbl4">진화완료</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // --- 1. 상태 및 데이터 정의 ---
+        const STAGES = {
+            NEBULA: 'nebula',
+            M_DWARF: 'm_dwarf',
+            F_MAIN: 'f_main',
+            O_GIANT: 'o_giant',
+            SUPERNOVA: 'supernova',
+            NEUTRON: 'neutron',
+            BLACKHOLE: 'blackhole'
+        };
+
+        // 시뮬레이터 상태 데이터 오브젝트
+        let state = {
+            currentMass: 0.0,
+            stellarType: STAGES.NEBULA,
+            evolutionStage: 0 // 진행 바 인디케이터 매핑용 (0~4)
+        };
+
+        // Web Audio API Context (브라우저 사운드용)
+        let audioCtx = null;
+
+        // --- 2. DOM 요소 초기화 ---
+        const elStellarType = document.getElementById('stellarType');
+        const elDataMass = document.getElementById('dataMass');
+        const elDataTemp = document.getElementById('dataTemp');
+        const elDataLife = document.getElementById('dataLife');
+        const elStarObject = document.getElementById('starObject');
+        const elSpaceOverlay = document.getElementById('spaceOverlay');
+        const elProgressBar = document.getElementById('progressBar');
+        const elControlHint = document.getElementById('controlHint');
+        const btnPlus = document.getElementById('btnPlus');
+        const btnMinus = document.getElementById('btnMinus');
+
+        // --- 3. 오디오 신디사이저 구현 (사운드 피드백) ---
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'click') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, audioCtx.currentTime); // A4 음
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.1);
+                } else if (type === 'supernova') {
+                    // 폭발하는 듯한 무겁고 낮은 저음 합성
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(40, audioCtx.currentTime + 1.5);
+                    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.8);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 1.8);
+                } else if (type === 'rebirth') {
+                    // 우주 순환 시 신비로운 고음 상승 피드백
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.8);
+                    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.8);
+                }
+            } catch (e) { console.log(e); }
+        }
+
+        // --- 4. 핵심 비즈니스 로직 (질량 세팅 및 분기 상태 관리) ---
+        function updateSimulation(massChange) {
+            initAudio();
+            
+            // 특수 상태(초신성 진입 순간) 캐치
+            if (state.stellarType === STAGES.O_GIANT && massChange > 0 && state.currentMass >= 50.0) {
+                triggerSupernova();
+                return;
+            }
+
+            // 우주 순환(Rebirth) 매커니즘 트리거
+            if ((state.stellarType === STAGES.NEUTRON || state.stellarType === STAGES.BLACKHOLE) && massChange > 0) {
+                triggerRebirth();
+                return;
+            }
+
+            // 일반 질량 증감 연산 처리
+            if (state.stellarType !== STAGES.NEUTRON && state.stellarType !== STAGES.BLACKHOLE && state.stellarType !== STAGES.SUPERNOVA) {
+                state.currentMass = Math.max(0.0, +(state.currentMass + massChange).toFixed(1));
+            } else {
+                // 최종 진화체 상태에서 감소버튼 누르면 다시 이전 상태 복구 불가능 (블랙홀의 비가역성/초신성 잔해 고정 학습 유도)
+                if (massChange < 0) return; 
+            }
+
+            // 질량 기반 항성 분류 맵핑 로직
+            const m = state.currentMass;
+            if (m === 0) {
+                state.stellarType = STAGES.NEBULA;
+                state.evolutionStage = 0;
+            } else if (m > 0 && m <= 0.5) {
+                state.stellarType = STAGES.M_DWARF;
+                state.evolutionStage = 1;
+            } else if (m > 0.5 && m <= 8.0) {
+                state.stellarType = STAGES.F_MAIN;
+                state.evolutionStage = 2;
+            } else if (m > 8.0 && m <= 50.0) {
+                state.stellarType = STAGES.O_GIANT;
+                state.evolutionStage = 3;
+            }
+
+            playSound('click');
+            render();
+            saveToLocalStorage();
+        }
+
+        // 💥 초신성 폭발 이벤트 핸들러
+        function triggerSupernova() {
+            state.stellarType = STAGES.SUPERNOVA;
+            playSound('supernova');
+            
+            // 컨트롤 패널 일시 정지 효과 조절
+            btnPlus.disabled = true;
+            btnMinus.disabled = true;
+
+            // 1단계: 화면 전체 플래시 이펙트 연출
+            elSpaceOverlay.style.background = 'rgba(255, 255, 255, 0.95)';
+            elStarObject.style.transform = 'scale(4)';
+            elStellarType.innerText = "💥 초신성 폭발 (Supernova!)";
+            
+            setTimeout(() => {
+                // 2단계: 암전 및 서서히 폭발 잔해 페이드 아웃 연출
+                elSpaceOverlay.style.background = 'transparent';
+                
+                // 확률 분기 알고리즘 처리: 최종 질량이 극도로 무거웠다면 블랙홀 확정, 아니면 확률적 중성자별
+                const finalChoice = Math.random() > 0.5 ? STAGES.BLACKHOLE : STAGES.NEUTRON;
+                state.stellarType = finalChoice;
+                state.evolutionStage = 4;
+                
+                btnPlus.disabled = false;
+                btnMinus.disabled = false;
+                
+                render();
+                saveToLocalStorage();
+            }, 1200);
+        }
+
+        // 🌌 우주 순환(Rebirth) 매커니즘 핸들러
+        function triggerRebirth() {
+            playSound('rebirth');
+            state.currentMass = 0.0;
+            state.stellarType = STAGES.NEBULA;
+            state.evolutionStage = 0;
+            
+            // 공간 왜곡 복구 연출
+            elSpaceOverlay.style.background = 'rgba(112, 111, 211, 0.4)';
+            setTimeout(() => {
+                elSpaceOverlay.style.background = 'transparent';
+                render();
+                saveToLocalStorage();
+            }, 500);
+        }
+
+        // --- 5. 화면 렌더링 함수 (UI/UX 시각화 동기화) ---
+        function render() {
+            const m = state.currentMass;
+            let typeText = "";
+            let tempData = "-";
+            let lifeData = "-";
+            let styleCss = {};
+            let hintText = "질량 버튼을 누르세요";
+
+            // 상태에 맞춰 그래픽 스타일과 메타 데이터 셋업
+            switch (state.stellarType) {
+                case STAGES.NEBULA:
+                    typeText = "성운 (Nebula)";
+                    tempData = "약 10 ~ 100 K";
+                    lifeData = "진화 전 단계";
+                    styleCss = {
+                        width: '100px', height: '100px',
+                        background: 'radial-gradient(circle, rgba(255,0,150,0.4) 0%, rgba(0,0,0,0) 70%)',
+                        filter: 'blur(8px)', boxShadow: 'none'
+                    };
+                    hintText = "질량을 높여 별을 탄생시키세요 (+)";
+                    break;
+
+                case STAGES.M_DWARF:
+                    typeText = "M형 적색왜성 (Red Dwarf)";
+                    tempData = "약 3,000 K";
+                    lifeData = "약 수조 년";
+                    // 질량에 유연하게 크기 스케일 연동
+                    let mSize = 40 + (m * 40); 
+                    styleCss = {
+                        width: `${mSize}px`, height: `${mSize}px`,
+                        background: 'radial-gradient(circle, #ff4d4d 0%, #ff1a1a 70%)',
+                        boxShadow: '0 0 30px rgba(255, 77, 77, 0.6)', filter: 'none'
+                    };
+                    break;
+
+                case STAGES.F_MAIN:
+                    typeText = "F형 주계열성 (Main Sequence)";
+                    tempData = "약 7,000 K";
+                    lifeData = "약 20억 ~ 40억 년";
+                    let fSize = 70 + ((m - 0.5) * 10);
+                    styleCss = {
+                        width: `${fSize}px`, height: `${fSize}px`,
+                        background: 'radial-gradient(circle, #fff3cd 0%, #ffda79 80%)',
+                        boxShadow: '0 0 45px rgba(255, 218, 121, 0.7)', filter: 'none'
+                    };
+                    break;
+
+                case STAGES.O_GIANT:
+                    typeText = "O형 청색거성 (Blue Giant)";
+                    tempData = "약 35,000 K";
+                    lifeData = "약 1,000만 년 이하";
+                    let oSize = 130 + ((m - 8.0) * 2);
+                    styleCss = {
+                        width: `${oSize}px`, height: `${oSize}px`,
+                        background: 'radial-gradient(circle, #ffffff 0%, #34ace0 60%, #227093 100%)',
+                        boxShadow: '0 0 60px rgba(52, 172, 224, 0.8)', filter: 'none'
+                    };
+                    hintText = "계속 질량을 주면 임계점을 넘어 폭발합니다!";
+                    break;
+
+                case STAGES.NEUTRON:
+                    typeText = "중성자별 (Neutron Star)";
+                    tempData = "약 1,000,000 K";
+                    lifeData = "무한에 가까움";
+                    styleCss = {
+                        width: '16px', height: '16px',
+                        background: '#ffffff',
+                        boxShadow: '0 0 35px 15px rgba(255, 255, 255, 0.9)', filter: 'none'
+                    };
+                    hintText = "(+) 버튼을 누르면 성운으로 물질이 순환됩니다";
+                    break;
+
+                case STAGES.BLACKHOLE:
+                    typeText = "블랙홀 (Black Hole)";
+                    tempData = "0 K에 수렴";
+                    lifeData = "초장기적 증발";
+                    styleCss = {
+                        width: '40px', height: '40px',
+                        background: '#000000',
+                        border: '2px solid rgba(112, 111, 211, 0.6)',
+                        boxShadow: '0 0 30px 10px rgba(112, 111, 211, 0.5), inset 0 0 10px #000000',
+                        filter: 'none'
+                    };
+                    hintText = "(+) 버튼을 누르면 성운으로 물질이 순환됩니다";
+                    break;
+            }
+
+            // 수치 및 가이드 텍스트 UI 바인딩
+            elStellarType.innerText = typeText;
+            elDataMass.innerText = m.toFixed(1);
+            elDataTemp.innerText = tempData;
+            elDataLife.innerText = lifeData;
+            elControlHint.innerText = hintText;
+
+            // 천체 오브젝트 스타일 동적 적용
+            Object.assign(elStarObject.style, styleCss);
+
+            // 특수 상태에 따른 인터랙션 애니메이션 클래스 제어
+            if (state.stellarType === STAGES.BLACKHOLE) {
+                elStarObject.classList.add('bh-distortion');
+            } else {
+                elStarObject.classList.remove('bh-distortion');
+            }
+
+            // 하단 조절 버튼 상태 비활성화 규칙 예외 조치
+            btnMinus.disabled = (m === 0 || state.stellarType === STAGES.NEUTRON || state.stellarType === STAGES.BLACKHOLE);
+
+            // 하단 인디케이터 바 너비율 업데이트 (0% ~ 100%)
+            const progressPercent = (state.evolutionStage / 4) * 100;
+            elProgressBar.style.width = `${progressPercent}%`;
+
+            // 하단 스텝 폰트 하이라이트 활성화 동기화
+            for (let i = 0; i <= 4; i++) {
+                const lbl = document.getElementById(`lbl${i}`);
+                if (i === state.evolutionStage) {
+                    lbl.classList.add('active');
+                } else {
+                    lbl.classList.remove('active');
+                }
+            }
+        }
+
+        // --- 6. 영속성 관리 데이터 보존 (LocalStorage) ---
+        function saveToLocalStorage() {
+            localStorage.setItem('stellar_mass_simulator_state', JSON.stringify(state));
+        }
+
+        function loadFromLocalStorage() {
+            const saved = localStorage.getItem('stellar_mass_simulator_state');
+            if (saved) {
+                try {
+                    state = JSON.parse(saved);
+                } catch(e) {
+                    console.error("데이터 로드 오류, 리셋을 진행합니다.", e);
+                }
+            }
+            render();
+        }
+
+        // --- 7. 초기 이벤트 위임 리스너 등록 ---
+        btnPlus.addEventListener('click', () => updateSimulation(0.5));
+        // M형 왜성 구간 및 미세 구간 조절을 위해 낮은 질량 영역에서는 디테일 보정 조절
+        btnMinus.addEventListener('click', () => {
+            if (state.currentMass <= 1.0) {
+                updateSimulation(-0.1);
+            } else {
+                updateSimulation(-1.0);
+            }
+        });
+
+        // 앱 구동 시 실행 루틴
+        window.onload = () => {
+            loadFromLocalStorage();
+        };
+    </script>
+</body>
+</html>
